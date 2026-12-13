@@ -52,6 +52,7 @@ svg{width:100%;height:auto;display:block}
 .fish:first-of-type{border-top:0}
 .fish b{font-size:16px}
 #msg{color:var(--dim);text-align:center;padding:20px}
+.in{width:100%;font:inherit;color:var(--ink);background:#04202b;border:1px solid var(--line);border-radius:10px;padding:8px;margin:4px 0 10px}
 .lang{padding:8px 12px;font-weight:800}
 .top>div{display:flex;gap:8px;align-items:center}
 </style>
@@ -85,6 +86,7 @@ svg{width:100%;height:auto;display:block}
     <div class="dim" id="selInfo" style="margin-top:4px"></div>
   </section>
   <section><h2 data-i="hWx"></h2><div class="grid" id="wx"></div></section>
+  <section><h2 data-i="hTrip"></h2><div id="trip"></div></section>
   <section>
     <h2 data-i="hMoon"></h2>
     <div class="big"><div style="font-size:54px" id="moonE"></div><div style="flex:1"><b id="moonN" style="font-size:18px"></b><div class="dim" id="moonD"></div></div></div>
@@ -99,6 +101,12 @@ svg{width:100%;height:auto;display:block}
     <h2 data-i="hFish"></h2>
     <div id="fish"></div>
     <div class="dim" style="margin-top:8px" data-i="fishNote"></div>
+  </section>
+  <section>
+    <h2 data-i="hPrep"></h2><div id="chk"></div>
+    <div style="display:flex;gap:8px;margin:8px 0 14px"><input id="chkAdd" class="in" style="margin:0" data-p="chkPh"><button class="go" id="chkAddB" data-i="add"></button></div>
+    <div class="dim" data-i="nClose"></div><textarea id="n1" class="in" rows="3"></textarea>
+    <div class="dim" data-i="nEmerg"></div><textarea id="n2" class="in" rows="3"></textarea>
   </section>
   <section>
     <h2 data-i="hLog"></h2>
@@ -142,6 +150,8 @@ fitOk:'Suits current water temperature',fitNo:'Outside its temperature range now
 noLog:'No catches logged yet.',
 ph:['New moon','Waxing crescent','First quarter','Waxing gibbous','Full moon','Waning gibbous','Last quarter','Waning crescent'],
 dirs:['North','Northeast','East','Southeast','South','Southwest','West','Northwest'],loc2:'en-GB',outlookD:'Fishing outlook',at:'Readings for: ',youLoc:'Your location',nearNote:' (nearest sea point to you, as you are inland)',c_h:'● Reliable forecast',c_m:'◐ Rough forecast',c_c:'○ Historical average for the area + moon, not a weather forecast',noTideLong:'Detailed tide data is only available for 16 days.',tideMoon:(st)=>'Expect '+(st>.6?'strong':st>.3?'moderate':'weak')+' tides based on the moon.'}};
+Object.assign(T.ar,{hTrip:'تفاصيل الرحلة',sun:'الشروق / الغروب',dawnDusk:'فجر وغسق (نشاط الأسماك)',win:'نافذة الخروج الآمنة',noWin:'لا توجد ساعات آمنة',winNA:'متاحة لأول ١٦ يوم فقط',cur:'التيار',toward:'نحو ',period:'فترة الموج',sec:'ث',feels:'الإحساس بالحرارة',uv:'الأشعة فوق البنفسجية',rain:'احتمال المطر',vis:'أقل رؤية نهاراً',press:'اتجاه الضغط',pD:'هابط (الأسماك غالباً تتغذى أكتر)',pU:'صاعد',pS:'ثابت',thunder:'⛈️ عواصف رعدية متوقعة. لا تخرج للبحر.',fog:'🌫️ رؤية ضعيفة (أقل من ٢ كم).',hPrep:'جهّز رحلتك',chkPh:'أضف عنصر',add:'أضف',nClose:'مواسم المنع والمحميات (اكتبها من الجهة الرسمية)',nEmerg:'أرقام الطوارئ',stale:'بدون إنترنت. آخر تحديث: ',chkDef:['وقود','ثلج','سترات نجاة','تراخيص وأوراق','طُعم','ماء وأكل','هاتف وشاحن','واقي شمس']});
+Object.assign(T.en,{hTrip:'Trip details',sun:'Sunrise / sunset',dawnDusk:'Dawn & dusk (fish activity)',win:'Safe departure window',noWin:'No safe hours',winNA:'Available for the first 16 days only',cur:'Current',toward:'toward ',period:'Wave period',sec:'s',feels:'Feels like',uv:'UV index',rain:'Rain chance',vis:'Lowest daytime visibility',press:'Pressure trend',pD:'falling (fish often feed more)',pU:'rising',pS:'steady',thunder:'⛈️ Thunderstorms expected. Do not go out.',fog:'🌫️ Poor visibility (under 2 km).',hPrep:'Prepare your trip',chkPh:'Add item',add:'Add',nClose:'Closed seasons & protected areas (from the official authority)',nEmerg:'Emergency numbers',stale:'Offline. Last updated: ',chkDef:['Fuel','Ice','Life jackets','Licences & papers','Bait','Water & food','Phone & charger','Sunscreen']});
 const t=k=>T[L][k], dirOf=d=>t('dirs')[Math.round(d/45)%8];
 const SYN=29.530588853, EM=['🌑','🌒','🌓','🌔','🌕','🌖','🌗','🌘'];
 const frac=ms=>{const jd=ms/864e5+2440587.5;return(((jd-2451550.1)/SYN)%1+1)%1};
@@ -188,18 +198,22 @@ function setLang(){
   render();
 }
 async function go(lat,lon,pk,near){
-  $('msg').textContent=t('loading');$('msg').hidden=false;S.lat=lat;S.lon=lon;S.sel=0;S.pk=pk||null;S.near=!!near;
+  $('msg').textContent=t('loading');$('msg').hidden=false;S.lat=lat;S.lon=lon;S.sel=0;S.pk=pk||null;S.near=!!near;S.fresh=false;S.stale=null;
   try{
     const [w,ma]=await Promise.all([
-      J(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl&daily=temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant&forecast_days=16&wind_speed_unit=kn&timezone=auto`),
-      J(`https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&current=wave_height,sea_surface_temperature&hourly=wave_height,sea_surface_temperature,sea_level_height_msl&forecast_days=16&timezone=auto`).catch(()=>null)]);
+      J(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl&daily=temperature_2m_max,temperature_2m_min,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,sunrise,sunset,uv_index_max,precipitation_probability_max,apparent_temperature_max,weather_code&hourly=wind_speed_10m,pressure_msl,visibility,precipitation_probability,weather_code&past_hours=6&forecast_days=16&wind_speed_unit=kn&timezone=auto`),
+      J(`https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&current=wave_height,sea_surface_temperature&hourly=wave_height,sea_surface_temperature,sea_level_height_msl,ocean_current_velocity,ocean_current_direction,wave_period&forecast_days=16&timezone=auto`).catch(()=>null)]);
     const hasSea=ma&&((ma.current&&ma.current.sea_surface_temperature!=null)||(ma.hourly&&ma.hourly.sea_surface_temperature&&ma.hourly.sea_surface_temperature.some(x=>x!=null)));
     if(!hasSea&&!near){const n=PRE.map(p=>{const c=p[0].split(',').map(Number);return{p,d:km(lat,lon,c[0],c[1])}}).sort((a,b)=>a.d-b.d)[0],c=n.p[0].split(',').map(Number);return go(c[0],c[1],n.p[1],true)}
     const days=w.daily.time,hd=byDay(ma),D=[],q=w.daily;
-    for(let i=0;i<days.length;i++){const h=hd[days[i]]||{};D.push({date:days[i],k:i<7?'h':'m',tmax:q.temperature_2m_max[i],tmin:q.temperature_2m_min[i],kn:q.wind_speed_10m_max[i],gust:q.wind_gusts_10m_max[i],dir:q.wind_direction_10m_dominant[i],wave:mxx(h.wave_height||[]),sst:avg(h.sea_surface_temperature||[])})}
+    for(let i=0;i<days.length;i++){const h=hd[days[i]]||{};D.push({date:days[i],k:i<7?'h':'m',sr:q.sunrise[i],ss:q.sunset[i],uv:q.uv_index_max[i],pp:q.precipitation_probability_max[i],fl:q.apparent_temperature_max[i],wc:q.weather_code[i],tmax:q.temperature_2m_max[i],tmin:q.temperature_2m_min[i],kn:q.wind_speed_10m_max[i],gust:q.wind_gusts_10m_max[i],dir:q.wind_direction_10m_dominant[i],wave:mxx(h.wave_height||[]),sst:avg(h.sea_surface_temperature||[])})}
+    const H={},hf=w.hourly;
+    hf.time.forEach((tm,k)=>{H[tm]={kn:hf.wind_speed_10m[k],p:hf.pressure_msl[k],v:hf.visibility[k],wc:hf.weather_code[k]}});
+    if(ma&&ma.hourly){const mh=ma.hourly;mh.time.forEach((tm,k)=>{const o=H[tm]=H[tm]||{};o.wv=mh.wave_height[k];o.cs=mh.ocean_current_velocity?mh.ocean_current_velocity[k]:null;o.cd=mh.ocean_current_direction?mh.ocean_current_direction[k]:null;o.wp=mh.wave_period?mh.wave_period[k]:null})}
+    S.H=H;
     const mc=(ma&&ma.current)||{};
-    S.cur={temp:w.current.temperature_2m,kn:w.current.wind_speed_10m,gust:w.current.wind_gusts_10m,dir:w.current.wind_direction_10m,pres:w.current.pressure_msl,wave:mc.wave_height,sst:mc.sea_surface_temperature};
-    S.sst=mc.sea_surface_temperature;S.ma=ma;S.D=D;S.last=[1];render();
+    S.cur={time:w.current.time,temp:w.current.temperature_2m,kn:w.current.wind_speed_10m,gust:w.current.wind_gusts_10m,dir:w.current.wind_direction_10m,pres:w.current.pressure_msl,wave:mc.wave_height,sst:mc.sea_surface_temperature};
+    S.sst=mc.sea_surface_temperature;S.ma=ma;S.D=D;S.last=[1];S.fresh=true;render();
     // days 17-30: historical average of the same dates in the last 3 years
     const s0=addD(days[0],16),e0=addD(days[0],29),Y=[1,2,3];
     const cl=await Promise.all(Y.map(y=>Promise.all([
@@ -211,8 +225,33 @@ async function go(lat,lon,pk,near){
         if(a&&a.daily){const ix=a.daily.time.indexOf(ds);if(ix>=0){A.t1.push(a.daily.temperature_2m_max[ix]);A.t2.push(a.daily.temperature_2m_min[ix]);A.k.push(a.daily.wind_speed_10m_max[ix]);A.g.push(a.daily.wind_gusts_10m_max[ix]);A.d.push(a.daily.wind_direction_10m_dominant[ix])}}
         const h=mh[j][ds];if(h){A.w.push(mxx(h.wave_height||[]));A.s.push(avg(h.sea_surface_temperature||[]))}});
       D.push({date:dt,k:'c',tmax:avg(A.t1),tmin:avg(A.t2),kn:avg(A.k),gust:avg(A.g),dir:cavg(A.d),wave:avg(A.w),sst:avg(A.s)})}
-    render();
-  }catch(e){$('msg').hidden=false;$('app').hidden=true;$('msg').textContent=t('err')}
+    render();save();
+  }catch(e){if(S.fresh)return;if(!restore()){$('msg').hidden=false;$('app').hidden=true;$('msg').textContent=t('err')}}
+}
+function save(){try{localStorage.setItem('cache1',JSON.stringify({t:Date.now(),lat:S.lat,lon:S.lon,pk:S.pk,near:S.near,D:S.D,cur:S.cur,ma:S.ma,H:S.H,sst:S.sst}))}catch(e){}}
+function restore(){try{const c=JSON.parse(localStorage.getItem('cache1'));if(!c||!c.D)return false;Object.assign(S,c,{sel:0,stale:c.t});render();return true}catch(e){return false}}
+const tm=(x,m)=>{const d=new Date(new Date(x).getTime()+m*6e4);return hm(d.getHours()+d.getMinutes()/60)};
+function trip(d,i){
+  const hs=[...Array(24).keys()].map(h=>S.H&&S.H[`${d.date}T${String(h).padStart(2,'0')}:00`]||null),has=hs.some(x=>x&&x.kn!=null),R=[],W=[];
+  const sh=x=>+x.slice(11,13)+ +x.slice(14,16)/60,a=d.sr?sh(d.sr):5,b=d.ss?sh(d.ss):18;
+  if(d.sr){R.push([t('sun'),d.sr.slice(11,16)+' / '+d.ss.slice(11,16)]);R.push([t('dawnDusk'),`${tm(d.sr,-60)}–${tm(d.sr,60)} · ${tm(d.ss,-60)}–${tm(d.ss,60)}`])}
+  if(has){
+    let best=null,run=null;hs.forEach((x,h)=>{const ok=x&&x.kn!=null&&x.kn<=16&&(x.wv==null||x.wv<=1.2)&&!(x.wc>=95)&&(x.v==null||x.v>=2000)&&h+1>=a-.5&&h<=b;if(ok){if(!run)run=[h,h];run[1]=h}else{if(run&&(!best||run[1]-run[0]>best[1]-best[0]))best=run;run=null}});
+    if(run&&(!best||run[1]-run[0]>best[1]-best[0]))best=run;
+    R.push([t('win'),best?hm(best[0])+' – '+hm(best[1]+1):t('noWin')]);
+    const cs=hs.map(x=>x&&x.cs).filter(x=>x!=null),cd=cavg(hs.map(x=>x&&x.cd)),wp=avg(hs.map(x=>x&&x.wp));
+    if(cs.length)R.push([t('cur'),(avg(cs)/1.852).toFixed(1)+' '+t('uKn')+(cd!=null?' · '+t('toward')+dirOf(cd):'')]);
+    if(wp!=null)R.push([t('period'),wp.toFixed(1)+' '+t('sec')]);
+    const vv=hs.filter((x,h)=>x&&x.v!=null&&h>=a&&h<=b).map(x=>x.v);
+    if(vv.length){const m=Math.min(...vv);R.push([t('vis'),(m/1000).toFixed(1)+' km']);if(m<2000)W.push(t('fog'))}
+  }else R.push([t('win'),t('winNA')]);
+  if(d.wc>=95||hs.some(x=>x&&x.wc>=95))W.push(t('thunder'));
+  if(d.fl!=null)R.push([t('feels'),Math.round(d.fl)+' '+t('uC')]);
+  if(d.uv!=null)R.push([t('uv'),d.uv.toFixed(1)]);
+  if(d.pp!=null)R.push([t('rain'),d.pp+'%']);
+  if(i===0&&S.cur&&S.cur.time&&S.H){const ks=Object.keys(S.H).sort(),k=ks.indexOf(S.cur.time.slice(0,13)+':00');if(k>=3&&S.H[ks[k]].p!=null&&S.H[ks[k-3]].p!=null){const df=S.H[ks[k]].p-S.H[ks[k-3]].p;R.push([t('press'),(df<-1?'↘ '+t('pD'):df>1?'↗ '+t('pU'):'→ '+t('pS'))+' ('+(df>0?'+':'')+df.toFixed(1)+' hPa)'])}}
+  $('trip').innerHTML=R.map(x=>`<div class="row"><span>${x[0]}</span><b>${x[1]}</b></div>`).join('');
+  if(W.length)$('alert').innerHTML+=W.map(x=>'<div class="warn">'+x+'</div>').join('');
 }
 function render(){
   const D=S.D;if(!D)return;
@@ -222,7 +261,7 @@ function render(){
   const s=sc(st,kn,wv),dl=dt.toLocaleDateString(t('loc2'),{weekday:'long',day:'numeric',month:'long'});
   $('score').textContent=s;$('score').style.color=col(s);
   $('where').textContent=(i===0?t('outlook'):t('outlookD')+' '+dl)+' · '+t(sea);
-  $('locInfo').textContent=t('at')+(S.pk?t(S.pk):t('youLoc'))+(S.near?t('nearNote'):'');
+  $('locInfo').textContent=t('at')+(S.pk?t(S.pk):t('youLoc'))+(S.near?t('nearNote'):'')+(S.stale?' · '+t('stale')+new Date(S.stale).toLocaleString(t('loc2')):'');
   $('why').textContent=(st>.6?t('strong'):st>.3?t('mid'):t('weak'))+(kn!=null?(kn>15?t('hiWind'):t('okWind')):'');
   const gg=cur?cur.gust:d.gust,ww=cur&&cur.wave!=null?cur.wave:wv;
   $('alert').innerHTML=((kn!=null&&kn>=22)||(gg!=null&&gg>=30)||(ww!=null&&ww>=2.5))?'<div class="warn">'+t('danger')+'</div>':'';
@@ -236,6 +275,7 @@ function render(){
   const sst=cur&&cur.sst!=null?cur.sst:d.sst,dr=cur?cur.dir:d.dir,gk=cur?cur.gust:d.gust;
   $('wx').innerHTML=(cur?U(R(cur.temp),t('uC'),t('air')):U(d.tmax==null?null:R(d.tmin)+'–'+R(d.tmax),t('uC'),t('air')))+U(R(sst,1),t('uC'),t('water'))+U(R(ww,1),t('uM'),t('wave'))
    +U(R(kn),t('uKn'),t('wind')+(kn!=null?' · '+Math.round(kn*1.852)+' '+t('uKmh'):''))+U(R(gk),t('uKn'),t('gust'))+U(dr==null?null:Math.round(dr)+'°','',dr==null?t('from'):t('from')+dirOf(dr))+(cur?U(R(cur.pres),'hPa',t('pres')):'');
+  trip(d,i);
   // moon
   $('moonE').textContent=EM[mi];
   $('moonN').textContent=t('ph')[mi]+' · '+t('night')(Math.floor(f*SYN)+1);
@@ -278,6 +318,15 @@ $('loc').onclick=()=>{$('place').value='gps';gps()};
 $('place').onchange=e=>{$('sea').value='auto';if(e.target.value==='gps')gps();else{const[a,b]=e.target.value.split(',').map(Number),k=PRE.find(q=>q[0]===e.target.value);go(a,b,k?k[1]:null)}};
 $('sea').onchange=e=>{const v=e.target.value;if(v==='auto'){$('place').value='gps';gps()}else{const k=v==='red'?PRE[0]:PRE[4],c=k[0].split(',').map(Number);$('place').value=k[0];go(c[0],c[1],k[1])}};
 $('lang').onclick=()=>{L=L==='ar'?'en':'ar';setLang()};
+const ls=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+function chk(){let c=ls('chk',null);if(!c){c=t('chkDef').map(x=>({n:x,d:0}));sv('chk',c)}
+  $('chk').innerHTML=c.map((x,j)=>`<div class="row"><label><input type="checkbox" data-c="${j}" ${x.d?'checked':''}> ${x.n.replace(/[<>&]/g,'')}</label><span data-x="${j}" style="cursor:pointer;color:var(--dim)">✕</span></div>`).join('');
+  $('chk').querySelectorAll('[data-c]').forEach(e=>e.onchange=()=>{c[+e.dataset.c].d=e.checked?1:0;sv('chk',c)});
+  $('chk').querySelectorAll('[data-x]').forEach(e=>e.onclick=()=>{c.splice(+e.dataset.x,1);sv('chk',c);chk()})}
+$('chkAddB').onclick=()=>{const v=$('chkAdd').value.trim();if(!v)return;const c=ls('chk',[]);c.push({n:v,d:0});sv('chk',c);$('chkAdd').value='';chk()};
+['n1','n2'].forEach(k=>{$(k).value=ls(k,'');$(k).oninput=()=>sv(k,$(k).value)});
+chk();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 $('logo').src=document.querySelector('link[rel=icon]').href;
 setLang();gps();
 </script>
